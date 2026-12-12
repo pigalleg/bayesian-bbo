@@ -8,6 +8,8 @@ The high-level loop is **observe, model, propose, evaluate and update**. A Gauss
 
 This resembles real-world ML hyperparameter tuning, where training a model can be expensive and the relationship between settings and validation performance is unknown. Similar problems arise in experimental design, chemical-process tuning and engineering simulation; see the [benchmark descriptions](doc/benchmark-functions.md).
 
+Project reporting: [data datasheet](reports/data-datasheet.md) and [model card](reports/model-card.md).
+
 ### Career relevance
 
 The project develops practical skills for ML engineering and applied data science: sample-efficient experimentation, uncertainty-aware decisions, model validation, reproducible Python workflows and communicating the limits of an analysis. It provides a concrete portfolio example of making defensible decisions with sparse data rather than relying only on predictive accuracy.
@@ -78,7 +80,7 @@ The repository labels exported rounds by their **evaluation week**: week-0 analy
 | --- | --- |
 | **Week-1** | Use the supplied initial observations, an RBF GP with fixed length scale 0.1, and UCB with `kappa = 1.96`. Inspect the low-dimensional plots to understand predicted peaks and uncertainty. See the [week-0 notebook](notebooks/week_0/week_0.ipynb). |
 | **Week-2** | Compare kernels, length-scale caps and alpha sensitivity. Select Matérn 3/2 for EI suggestions, prioritising within-function held-out cross-validation over in-sample likelihood when they disagree. Use alpha 0.1 and per-function caps. The decision record reports a 2,048-candidate pool; scripts reading shared settings may now use a different pool. See the [week-1 workflow](doc/week-1-workflow.md). |
-| **Week-3 candidates, exported but not yet evaluated** | Review best-so-far progress and calibration, increase the search pool to 1,000,000 after observing candidate sensitivity, and choose alpha 0.1 for F1-F5 and 0.2 for F6-F8 by visual inspection. Override EI with diagnostic queries for F1-F2; use optimizer-selected pool EI maxima for F3-F8. See the [week-2 workflow](doc/week-2-workflow.md). |
+| **Week-3** | Review best-so-far progress and calibration, increase the search pool to 1,000,000 after observing candidate sensitivity, and choose alpha 0.1 for F1-F5 and 0.2 for F6-F8 by visual inspection. Override EI with diagnostic queries for F1-F2; use optimizer-selected pool EI maxima for F3-F8. See the [week-2 workflow](doc/week-2-workflow.md). |
 
 The kernel comparison is evidence about predictive performance, not proof of optimisation performance. Matérn 3/2 is retained as a consistent suggestion model despite per-function exceptions and disagreement between likelihood and cross-validation.
 
@@ -86,7 +88,7 @@ The kernel comparison is evidence about predictive performance, not proof of opt
 
 Functions 1-3 have fitted directions that are nearly flat because some length scales reach their upper bounds. That does not establish that the real functions ignore those inputs; Function 1's fitted short axis even switches after adding an observation.
 
-For the next round:
+For the historical Week-3 submission:
 
 - **F1: `(0.550000, 0.681526)`** tests whether the isolated negative feature persists along x1. This is an information-seeking query, not exploitation of a negative value in a maximisation task.
 - **F2: `(0.702637, 0.500000)`** holds a promising x1 fixed and tests an intermediate x2 between widely separated high-response observations.
@@ -108,4 +110,4 @@ jupyter notebook
 
 Place supplied observations as described in [data/README.md](data/README.md). Follow the [week-2 notebook order](doc/week-2-workflow.md#notebook-order) for diagnostics, alpha selection and final exports. The evaluator is external; do not substitute predictions for actual outcomes or overwrite historical submissions when regenerating candidates.
 
-Continue updating this section as evaluations arrive. Record changes in best measured output, calibration, unsuccessful choices and the reasons for subsequent strategy changes. The [documentation index](doc/README.md) links detailed analysis; [reports](reports/) contains the developing reporting artefacts.
+For the latest recorded results and proposal, see the [Week 7 workflow](doc/week-7-workflow.md): outcomes are available through Week 7 and Week 8 is a proposal without recorded outcomes. The [documentation index](doc/README.md) links detailed analysis; the [datasheet](reports/data-datasheet.md) and [model card](reports/model-card.md) summarize provenance, decisions and limitations.
