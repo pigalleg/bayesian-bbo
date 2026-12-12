@@ -5,6 +5,30 @@ black-box optimisation capstone. Start with the project documents below for
 context; the README is an entry point, while detailed dataset and approach
 descriptions live in their respective reports.
 
+## Project overview
+
+The project investigates how to find high-performing inputs for unknown
+functions when evaluations are limited. The repository supports the full
+analysis workflow, from reviewing observations to recording candidate
+submissions and measured results. Dataset provenance and scope are documented
+in the [datasheet](reports/data-datasheet.md).
+
+## Inputs and outputs
+
+The optimiser uses previously evaluated numeric inputs and their measured
+scores to propose a candidate. It also reports model-based predictions and an
+acquisition score; these are not substitutes for the external evaluator's
+measured result. See [data flow](doc/data-flow.md) for record formats and the
+[datasheet](reports/data-datasheet.md) for dataset composition.
+
+## Technical approach
+
+The project uses Gaussian-process-based Bayesian optimisation to guide
+candidate selection under a limited evaluation budget. The model card describes
+how the approach evolved, how it is evaluated, and its assumptions and
+limitations; implementation and analysis details are linked from the
+[documentation index](doc/README.md).
+
 ## Project documents
 
 - [Data datasheet](reports/data-datasheet.md): dataset purpose, provenance,
