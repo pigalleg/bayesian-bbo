@@ -2,7 +2,7 @@
 
 ## Scope and status
 
-This workflow reviews measured outcomes through Week 6 (`weeks <= 6`), summarizes which weekly parameter choices coincided with incumbent improvements across Weeks 1-6, and records the verified Week 7 proposal exported to [`data/weekly_updates/week_7/`](../data/weekly_updates/week_7/). Week 7 currently contains pre-evaluation inputs and predictions, not measured outputs. Earlier weekly inputs, outcomes, and predictions remain unchanged.
+This workflow reviews measured outcomes through Week 6 (`weeks <= 6`), summarizes which weekly parameter choices coincided with incumbent improvements across Weeks 1-6, and records the verified Week 7 proposal exported to [`data/weekly_updates/week_7/`](../data/weekly_updates/week_7/). Week 7 evaluator results have since been imported into `outputs.json` and each function's `all_observations.npz`; the [Week 7 progress notebook](../notebooks/week_7/00_optimum_progress.ipynb) now reports outcomes and calibration through Week 7. Functions 1 and 5 improved their incumbents. Earlier weekly inputs, outcomes, and predictions remain unchanged.
 
 1. Review the imported Week 6 outcomes, progress curves, calibration, and Weeks 1-6 per-function strategy summary in [Notebook 00](../notebooks/week_6/00_optimum_progress.ipynb).
 2. Run alpha/xi sensitivity diagnostics in [Notebook 01](../notebooks/week_6/01_xi_sensitivity.ipynb) and inspect the single-function space-partitioning walkthrough in [Notebook 05](../notebooks/week_6/05_space_partitioning_single_function.ipynb).
