@@ -187,6 +187,46 @@ def test_run_refits_using_all_observations(monkeypatch):
     assert len(history.outputs) == 4
 
 
+def test_space_partitioning_candidate_strategy_preserves_metadata():
+    rng = np.random.default_rng(7)
+    low_x = rng.uniform(0.05, 0.35, size=(12, 2))
+    high_x = rng.uniform(0.65, 0.95, size=(12, 2))
+    observations = Observations(
+        np.round(np.vstack((low_x, high_x)), 6),
+        np.concatenate((-2.0 + 0.1 * rng.standard_normal(12), 5.0 + 0.1 * rng.standard_normal(12))),
+        2,
+    )
+    from bayesian_bbo.space_partitioning import SpacePartitioningConfig
+
+    config = OptimisationConfig(
+        budget=1,
+        candidates=32,
+        seed=42,
+        candidate_strategy="space_partitioning",
+        surrogate_name="Rational Quadratic",
+        space_partitioning_config=SpacePartitioningConfig(
+            min_region_points=8,
+            max_depth=2,
+            candidates=128,
+            acquisition="ei",
+            xi=0.1,
+            seed=42,
+        ),
+    )
+    optimizer = BayesianOptimizer(observations, config)
+    result = optimizer.suggest_with_metadata()
+
+    assert result.candidate.shape == (2,)
+    assert not np.any(np.all(observations.inputs == result.candidate, axis=1))
+    assert result.candidate_strategy == "space_partitioning"
+    assert result.metadata()["local_partitioning"] is True
+    assert result.metadata()["surrogate_name"] == "Rational Quadratic"
+    assert result.metadata()["surrogate_scope"] == "local"
+    assert result.metadata()["target_space"] == "original"
+    assert result.diagnostics["partition"] is not None
+    assert np.isfinite(result.mean) and np.isfinite(result.std) and result.std >= 0
+
+
 def test_custom_kernel_can_be_injected():
     observations = Observations(np.array([[0.1], [0.3]]), np.array([0., 1.]), 1)
 

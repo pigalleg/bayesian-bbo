@@ -174,6 +174,7 @@ def load_observations(
 
 PREDICTION_FIELDS = ("expected_outputs", "stds", "expected_best_outputs")
 ACQUISITION_FIELDS = ("acquisition_scores", "acquisition_settings")
+CANDIDATE_METADATA_FIELD = "candidate_metadata"
 
 
 def _number_list(values: object, name: str) -> list[float]:
@@ -190,6 +191,7 @@ def _checked_predictions(
     expected_best_outputs: Sequence[float],
     acquisition_scores: Sequence[float] | None = None,
     acquisition_settings: Sequence[dict[str, str | float]] | None = None,
+    candidate_metadata: Sequence[dict[str, object]] | None = None,
 ) -> dict:
     payload = {
         "expected_outputs": [float(value) for value in expected_outputs],
@@ -230,6 +232,35 @@ def _checked_predictions(
             if name == "ei" and score < 0:
                 raise ValueError("EI scores must be nonnegative.")
         payload = {**payload, "acquisition_scores": scores, "acquisition_settings": settings}
+    if candidate_metadata is not None:
+        metadata = list(candidate_metadata)
+        if len(metadata) != len(expected_outputs):
+            raise ValueError("Provide one candidate metadata object per function.")
+        required = {
+            "candidate_strategy", "local_partitioning", "search_strategy",
+            "surrogate_name", "surrogate_scope", "acquisition",
+        }
+        for item in metadata:
+            allowed = required | {"target_space"}
+            if not isinstance(item, dict) or not required.issubset(set(item)) or not set(item).issubset(allowed):
+                raise ValueError("Candidate metadata has missing or unknown fields.")
+            if item["candidate_strategy"] not in {"global", "space_partitioning"}:
+                raise ValueError("candidate_strategy must be 'global' or 'space_partitioning'")
+            if not isinstance(item["local_partitioning"], bool):
+                raise ValueError("local_partitioning must be a boolean")
+            if item["local_partitioning"] != (item["candidate_strategy"] == "space_partitioning"):
+                raise ValueError("local_partitioning must match candidate_strategy")
+            if not isinstance(item["search_strategy"], str):
+                raise ValueError("search_strategy must be a string")
+            if not isinstance(item["surrogate_name"], str):
+                raise ValueError("surrogate_name must be a string")
+            if item["surrogate_scope"] not in {"global", "local"}:
+                raise ValueError("surrogate_scope must be 'global' or 'local'")
+            if item["acquisition"] not in {"ei", "ucb"}:
+                raise ValueError("Candidate acquisition must be 'ei' or 'ucb'")
+            if "target_space" in item and item["target_space"] not in {"original", "rank_gaussian"}:
+                raise ValueError("target_space must be 'original' or 'rank_gaussian'")
+        payload[CANDIDATE_METADATA_FIELD] = metadata
     return payload
 
 
@@ -252,11 +283,13 @@ def write_predictions(
     *,
     acquisition_scores: Sequence[float] | None = None,
     acquisition_settings: Sequence[dict[str, str | float]] | None = None,
+    candidate_metadata: Sequence[dict[str, object]] | None = None,
     overwrite: bool = False,
 ) -> Path:
     """Write one week's predictions and verify the saved file reads back unchanged."""
     payload = _checked_predictions(
         expected_outputs, stds, expected_best_outputs, acquisition_scores, acquisition_settings,
+        candidate_metadata,
     )
     path = Path(path)
     text = _predictions_text(payload)
@@ -274,17 +307,22 @@ def _load_predictions(path: Path) -> dict:
         values = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as error:
         raise ValueError(f"Unable to parse predictions file: {path}") from error
-    if not isinstance(values, dict) or set(values) not in (
-        set(PREDICTION_FIELDS), set(PREDICTION_FIELDS + ACQUISITION_FIELDS),
-    ):
+    allowed = (
+        set(PREDICTION_FIELDS),
+        set(PREDICTION_FIELDS + ACQUISITION_FIELDS),
+        set(PREDICTION_FIELDS + (CANDIDATE_METADATA_FIELD,)),
+        set(PREDICTION_FIELDS + ACQUISITION_FIELDS + (CANDIDATE_METADATA_FIELD,)),
+    )
+    if not isinstance(values, dict) or set(values) not in allowed:
         raise ValueError(
             f"Predictions file must contain exactly {', '.join(PREDICTION_FIELDS)}, "
-            f"optionally with both {', '.join(ACQUISITION_FIELDS)}: {path}"
+            f"optionally with both {', '.join(ACQUISITION_FIELDS)} and {CANDIDATE_METADATA_FIELD}: {path}"
         )
     fields = {name: _number_list(values[name], name) for name in PREDICTION_FIELDS}
     return _checked_predictions(
         fields["expected_outputs"], fields["stds"], fields["expected_best_outputs"],
         values.get("acquisition_scores"), values.get("acquisition_settings"),
+        values.get(CANDIDATE_METADATA_FIELD),
     )
 
 
@@ -302,6 +340,7 @@ def save_predictions(
     *,
     acquisition_scores: Sequence[float] | None = None,
     acquisition_settings: Sequence[dict[str, str | float]] | None = None,
+    candidate_metadata: Sequence[dict[str, object]] | None = None,
     overwrite: bool = False,
 ):
     """Write inputs.json and predictions.json; best_outputs are the best-so-far before this week. Different existing files are kept unless overwrite is True."""
@@ -316,6 +355,7 @@ def save_predictions(
     predictions = _checked_predictions(
         expected.tolist(), stds.tolist(), expected_best.tolist(),
         acquisition_scores, acquisition_settings,
+        candidate_metadata,
     )
 
     directory = Path(directory)
@@ -343,6 +383,7 @@ def save_predictions(
         predictions["expected_best_outputs"],
         acquisition_scores=acquisition_scores,
         acquisition_settings=acquisition_settings,
+        candidate_metadata=candidate_metadata,
         overwrite=overwrite,
     )
     return {"inputs.json": inputs_path, "predictions.json": predictions_path}

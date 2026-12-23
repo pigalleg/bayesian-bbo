@@ -10,6 +10,14 @@ It uses the following notebook sequence:
 3. [05_space_partitioning_candidates.ipynb](../notebooks/week_7/05_space_partitioning_candidates.ipynb) derives local candidates for Functions 1-3.
 4. [06_gaussian_estimations.ipynb](../notebooks/week_7/06_gaussian_estimations.ipynb) combines those heuristics with global EI candidates and exports Week 8 predictions.
 
+Candidate provenance is represented by `BayesianOptimizer.suggest_with_metadata()`:
+`candidate_strategy` identifies global versus space-partitioning selection,
+`surrogate_scope` records the GP used for the exported statistics, and
+`local_partitioning` records whether the candidate came through a local partition.
+When `candidate_strategy="space_partitioning"`, exported means, standard deviations,
+EI scores, and `target_space="original"` use an original-scale GP fitted to the active
+promising leaf. Rank-Gaussian targets remain selection-only diagnostics.
+
 ## Week 7 observations
 
 Only F1 and F5 improved their incumbents. F5 reached `8662.405001` at the exact upper corner
@@ -33,10 +41,12 @@ All functions use `alpha = 0.1`, favoring exploration while retaining EI. The re
 | F7 | Matérn 3/2 | Surrogate-based Sobol/L-BFGS EI | `0.000000-0.000000-0.999999-0.303012-0.300553-0.709752` |
 | F8 | Rational Quadratic | Surrogate-based Sobol/L-BFGS EI | `0.012659-0.127953-0.155557-0.000000-0.528561-0.270311-0.103966-0.999999` |
 
-The F1-F3 points are explicit heuristics derived by the space-partitioning notebook. It uses
-2048 local Sobol points, minimum region size 4, maximum depth 3, trust length 0.4,
-rank-Gaussian local targets, `acquisition='ei'`, and seed 42. Candidate selection is local;
-Notebook 06 scores the returned points with the global GP via `predict()`.
+F1-F3 use the integrated space-partitioning strategy with 2048 local Sobol points,
+minimum region size 4, maximum depth 3, trust length 0.4, rank-Gaussian local
+targets, `acquisition='ei'`, and seed 42. Selection uses the rank-space local GP;
+the currently saved original-scale mean, standard deviation, and EI come from a
+separately fitted local leaf GP. These Week 8 statistics were retrospectively
+recomputed and are not the original pre-evaluation forecasts.
 
 The exact F5 corner was already evaluated in Week 7, so the exported point moves only the
 last coordinate to `0.999998`. It remains inside the upper-corner region and is not reused.
@@ -66,5 +76,8 @@ Notebook 06 writes and verifies both Week 8 files:
 - [`data/weekly_updates/week_8/inputs.json`](../data/weekly_updates/week_8/inputs.json)
 - [`data/weekly_updates/week_8/predictions.json`](../data/weekly_updates/week_8/predictions.json)
 
-The export preserves the incumbent and selected alpha/xi settings, stores the selected EI
-score, and records expected best-so-far using EI at `xi = 0`.
+The export preserves the incumbent and selected alpha/xi settings, stores the
+original-scale EI score, records candidate provenance, and records expected
+best-so-far using EI at `xi = 0`. Notebook 06 currently passes `overwrite=True`;
+do not rerun its export cell against the historical Week 8 files without explicit
+approval to replace them.

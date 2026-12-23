@@ -1,8 +1,8 @@
 {
   "expected_outputs": [
-    -4.888208274387494e-06,
-    0.5150376051359642,
-    -0.06861667387730101,
+    8.562469612880908e-06,
+    0.5165713006321362,
+    -0.028605728264094438,
     0.2105941479892799,
     8082.591663373585,
     -0.41019484008318263,
@@ -10,9 +10,9 @@
     9.778746219470339
   ],
   "stds": [
-    1.5536042327489246e-05,
-    0.035959210213346075,
-    0.04183637934207159,
+    1.4698133009468925e-06,
+    0.033833673451958896,
+    0.016727452364831266,
     0.6336042517266722,
     282.39821294549256,
     0.07143601751662262,
@@ -20,9 +20,9 @@
     0.19039996291938288
   ],
   "expected_best_outputs": [
-    1.029687344698047e-05,
-    0.6389449791894765,
-    -0.004666447814417827,
+    9.195656754868677e-06,
+    0.6389436082203104,
+    -0.00522194038141635,
     0.7698565114222495,
     8664.481931779606,
     -0.3277288321745123,
@@ -30,9 +30,9 @@
     9.990991836925902
   ],
   "acquisition_scores": [
-    2.842602902671063e-16,
-    1.4981832435490237e-07,
-    0.0007895322856006832,
+    0.0,
+    5.2326529184003615e-08,
+    0.00022273805543416843,
     0.0033163146856402675,
     0.14175201679983607,
     0.0008588209990495798,
@@ -79,6 +79,75 @@
       "name": "ei",
       "xi": 0.1124799383277934,
       "best": 9.9762193770285
+    }
+  ],
+  "candidate_metadata": [
+    {
+      "candidate_strategy": "space_partitioning",
+      "local_partitioning": true,
+      "search_strategy": "sobol",
+      "surrogate_name": "Rational Quadratic",
+      "surrogate_scope": "local",
+      "acquisition": "ei",
+      "target_space": "original"
+    },
+    {
+      "candidate_strategy": "space_partitioning",
+      "local_partitioning": true,
+      "search_strategy": "sobol",
+      "surrogate_name": "RBF",
+      "surrogate_scope": "local",
+      "acquisition": "ei",
+      "target_space": "original"
+    },
+    {
+      "candidate_strategy": "space_partitioning",
+      "local_partitioning": true,
+      "search_strategy": "sobol",
+      "surrogate_name": "Rational Quadratic",
+      "surrogate_scope": "local",
+      "acquisition": "ei",
+      "target_space": "original"
+    },
+    {
+      "candidate_strategy": "global",
+      "local_partitioning": false,
+      "search_strategy": "sobol_lbfgs",
+      "surrogate_name": "Mat\u00e9rn 3/2",
+      "surrogate_scope": "global",
+      "acquisition": "ei"
+    },
+    {
+      "candidate_strategy": "global",
+      "local_partitioning": false,
+      "search_strategy": "explicit_heuristic",
+      "surrogate_name": "Rational Quadratic",
+      "surrogate_scope": "global",
+      "acquisition": "ei"
+    },
+    {
+      "candidate_strategy": "global",
+      "local_partitioning": false,
+      "search_strategy": "sobol_lbfgs",
+      "surrogate_name": "Rational Quadratic",
+      "surrogate_scope": "global",
+      "acquisition": "ei"
+    },
+    {
+      "candidate_strategy": "global",
+      "local_partitioning": false,
+      "search_strategy": "sobol_lbfgs",
+      "surrogate_name": "Mat\u00e9rn 3/2",
+      "surrogate_scope": "global",
+      "acquisition": "ei"
+    },
+    {
+      "candidate_strategy": "global",
+      "local_partitioning": false,
+      "search_strategy": "sobol_lbfgs",
+      "surrogate_name": "Rational Quadratic",
+      "surrogate_scope": "global",
+      "acquisition": "ei"
     }
   ]
 }

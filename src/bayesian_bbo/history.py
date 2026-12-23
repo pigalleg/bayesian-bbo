@@ -90,6 +90,7 @@ def load_weekly_history(
             observed_output = float(through.outputs[this_week][0])
             scores = predictions.get("acquisition_scores")
             settings = predictions.get("acquisition_settings")
+            candidate_metadata = predictions.get("candidate_metadata")
             records.append(dict(
                 function_id=function_id, week=week, candidate=tuple(point),
                 previous_best=previous_best, expected_best=expected_best,
@@ -98,5 +99,6 @@ def load_weekly_history(
                 residual=(observed_output - mean) / std,
                 acquisition_score=None if scores is None else scores[index],
                 acquisition_settings=None if settings is None else dict(settings[index]),
+                candidate_metadata=None if candidate_metadata is None else dict(candidate_metadata[index]),
             ))
     return WeeklyHistory(pd.DataFrame(records), observations)

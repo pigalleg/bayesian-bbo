@@ -4,6 +4,7 @@ import math
 from collections.abc import Callable, Mapping, Sequence
 
 import matplotlib.pyplot as plt
+from matplotlib.patches import Rectangle
 import numpy as np
 
 from .data import Observations
@@ -97,6 +98,7 @@ def plot_optimum_progress(
     *,
     expected_outputs: np.ndarray | None = None,
     stds: np.ndarray | None = None,
+    alphas: np.ndarray | None = None,
 ):
     """Plot actual outputs and expected/observed best-so-far per function.
 
@@ -104,6 +106,7 @@ def plot_optimum_progress(
     significant digits; actual outputs may decrease from one week to the next.
     Supply saved expected_outputs and stds together to draw the approximate
     Gaussian 95% predictive band (mean +/- 1.96 std), not a band around best-so-far.
+    Optional alphas use a secondary axis; NaN denotes a week without EI alpha.
     """
     if not weeks or not function_ids:
         raise ValueError("Provide at least one week and one function")
@@ -128,6 +131,14 @@ def plot_optimum_progress(
             raise ValueError("Prediction arrays must have shape (functions, weeks)")
         if not np.all(np.isfinite(mean) & np.isfinite(uncertainty)) or np.any(uncertainty < 0):
             raise ValueError("Predictions must be finite and standard deviations nonnegative")
+
+    alpha_values = None
+    if alphas is not None:
+        alpha_values = np.asarray(alphas, dtype=float)
+        if alpha_values.shape != shape:
+            raise ValueError("Alpha arrays must have shape (functions, weeks)")
+        if np.any(np.isinf(alpha_values)) or np.any(alpha_values < 0):
+            raise ValueError("Alphas must be nonnegative finite values or NaN")
 
     rows = math.ceil(len(function_ids) / 2)
     figure, axes = plt.subplots(rows, 2, figsize=(14, 4 * rows), squeeze=False)
@@ -169,9 +180,24 @@ def plot_optimum_progress(
             )
         ax.set(title=f"Function {function_id}", xlabel="Week", ylabel="Output", xticks=list(weeks))
         ax.grid(True, alpha=0.3)
+        if alpha_values is not None:
+            secondary = ax.twinx()
+            secondary.plot(
+                weeks, alpha_values[index], color="C4", linestyle="--",
+                marker="d", label="EI alpha",
+            )
+            secondary.set_ylabel("EI alpha", color="C4")
+            secondary.tick_params(axis="y", labelcolor="C4")
+            finite = alpha_values[np.isfinite(alpha_values)]
+            secondary.set_ylim(0, max(0.1, float(finite.max()) * 1.2) if len(finite) else 0.1)
+            if index == 0:
+                handles, labels = ax.get_legend_handles_labels()
+                alpha_handles, alpha_labels = secondary.get_legend_handles_labels()
+                ax.legend(handles + alpha_handles, labels + alpha_labels)
     for ax in panels[len(function_ids):]:
         ax.set_visible(False)
-    panels[0].legend()
+    if alpha_values is None:
+        panels[0].legend()
     figure.suptitle("Actual output and best-so-far: expected and observed")
     figure.tight_layout()
     return figure, axes
@@ -207,6 +233,130 @@ def plot_calibration(standardised_residuals: Mapping[int, Sequence[float]]):
         ax.grid(True, axis="y", alpha=0.3)
     figure.tight_layout()
     return figure, axes
+
+
+def plot_space_partition(
+    observations: Observations,
+    partition,
+    trust_lower,
+    trust_upper,
+    candidate,
+    *,
+    input_pair: tuple[int, int] = (0, 1),
+    reference=None,
+    grid_size: int = 100,
+):
+    """Plot the promising SVM region and trust box as a 2D conditional slice."""
+    dimension = observations.dimension
+    if (
+        len(input_pair) != 2
+        or len(set(input_pair)) != 2
+        or any(
+            isinstance(index, bool) or not isinstance(index, int)
+            or not 0 <= index < dimension
+            for index in input_pair
+        )
+    ):
+        raise ValueError("input_pair must contain two distinct valid input indices")
+    lower = np.asarray(trust_lower, dtype=float)
+    upper = np.asarray(trust_upper, dtype=float)
+    point = np.asarray(candidate, dtype=float)
+    if (
+        lower.shape != (dimension,)
+        or upper.shape != (dimension,)
+        or point.shape != (dimension,)
+        or not np.all(np.isfinite(lower))
+        or not np.all(np.isfinite(upper))
+        or not np.all(np.isfinite(point))
+    ):
+        raise ValueError("Trust bounds and candidate must match the observation dimension")
+    if reference is None:
+        reference = observations.best_input
+    reference = np.asarray(reference, dtype=float)
+    if reference.shape != (dimension,) or not np.all(np.isfinite(reference)):
+        raise ValueError("reference must contain one finite coordinate per dimension")
+    if isinstance(grid_size, bool) or not isinstance(grid_size, int) or grid_size < 2:
+        raise ValueError("grid_size must be an integer >= 2")
+
+    horizontal, vertical = np.meshgrid(
+        np.linspace(0.0, 1.0, grid_size),
+        np.linspace(0.0, 1.0, grid_size),
+    )
+    plane = np.tile(reference, (grid_size * grid_size, 1))
+    plane[:, input_pair[0]] = horizontal.ravel()
+    plane[:, input_pair[1]] = vertical.ravel()
+    good = partition.predict_good(plane).reshape(grid_size, grid_size)
+
+    figure, axis = plt.subplots(figsize=(6.5, 5.5), constrained_layout=True)
+    axis.contourf(horizontal, vertical, good, levels=[-0.5, 0.5, 1.5], colors=["#efefef", "#90d890"], alpha=0.75)
+    active = np.asarray(partition.active_indices, dtype=int)
+    active_mask = np.zeros(len(observations.inputs), dtype=bool)
+    active_mask[active] = True
+    axis.scatter(
+        observations.inputs[~active_mask, input_pair[0]],
+        observations.inputs[~active_mask, input_pair[1]],
+        c="black", marker="x", s=38, label="Excluded observations",
+    )
+    axis.scatter(
+        observations.inputs[active_mask, input_pair[0]],
+        observations.inputs[active_mask, input_pair[1]],
+        c="C0", edgecolors="white", s=55, label="Active-region observations",
+    )
+    axis.scatter(*observations.best_input[list(input_pair)], c="red", marker="*", s=140, label="Best observed")
+    axis.scatter(*point[list(input_pair)], c="red", marker="v", s=90, label="Partitioned candidate")
+    axis.add_patch(
+        Rectangle(
+            (lower[input_pair[0]], lower[input_pair[1]]),
+            upper[input_pair[0]] - lower[input_pair[0]],
+            upper[input_pair[1]] - lower[input_pair[1]],
+            fill=False, edgecolor="red", linewidth=2, linestyle="--",
+            label="Trust region",
+        )
+    )
+    axis.set(
+        xlabel=f"Input {input_pair[0] + 1}",
+        ylabel=f"Input {input_pair[1] + 1}",
+        xlim=(0, 1),
+        ylim=(0, 1),
+        aspect="equal",
+        title="SVM promising region and trust box",
+    )
+    if dimension > 2:
+        fixed = ", ".join(
+            f"x{index + 1}={reference[index]:.6g}"
+            for index in range(dimension) if index not in input_pair
+        )
+        axis.text(
+            0.02, 0.98, f"Conditional slice; {fixed}",
+            transform=axis.transAxes, va="top", ha="left",
+            fontsize=8, bbox={"facecolor": "white", "alpha": 0.8, "edgecolor": "none"},
+        )
+    axis.legend(fontsize=8, loc="lower right")
+    figure.tight_layout()
+    return figure, axis
+
+
+def plot_local_partition_diagnostics(result):
+    """Summarise one local-partition result and its candidate pool."""
+    diagnostics = result.diagnostics
+    labels = (
+        "Splits",
+        "Active points",
+        "Total pool",
+        "In-region pool",
+    )
+    values = (
+        diagnostics["splits"],
+        diagnostics["active_points"],
+        diagnostics["candidate_pool_total"],
+        diagnostics["candidate_pool_in_region"],
+    )
+    figure, axis = plt.subplots(figsize=(7, 4), constrained_layout=True)
+    bars = axis.bar(labels, values, color=["C0", "C1", "C2", "C3"])
+    axis.bar_label(bars)
+    axis.set(title="Space-partitioning diagnostics", ylabel="Count")
+    axis.grid(True, axis="y", alpha=0.3)
+    return figure, axis
 
 def _candidate_prediction(optimizer, candidate, expected_mean, expected_std, expected_ei=None):
     if candidate is None:

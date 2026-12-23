@@ -1,7 +1,8 @@
 """Sequential, budgeted Bayesian optimisation without assuming an objective formula."""
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from copy import deepcopy
+from dataclasses import dataclass, replace
 from typing import Callable
 
 import numpy as np
@@ -14,6 +15,37 @@ from .acquisition import expected_improvement, log_expected_improvement, upper_c
 from .data import FUNCTION_SPECS, Observations
 from .settings import CONFIG
 from .surrogate import KernelFactory, fit_surrogate
+from .space_partitioning import SpacePartitioningConfig, SpacePartitioningOptimizer
+
+
+@dataclass(frozen=True)
+class CandidateResult:
+    """One selected candidate and the provenance needed to reproduce or inspect it."""
+
+    candidate: np.ndarray
+    mean: float
+    std: float
+    score: float
+    candidate_strategy: str
+    search_strategy: str
+    surrogate_name: str
+    surrogate_scope: str
+    acquisition: str
+    diagnostics: dict
+
+    def metadata(self) -> dict:
+        metadata = {
+            "candidate_strategy": self.candidate_strategy,
+            "local_partitioning": self.candidate_strategy == "space_partitioning",
+            "search_strategy": self.search_strategy,
+            "surrogate_name": self.surrogate_name,
+            "surrogate_scope": self.surrogate_scope,
+            "acquisition": self.acquisition,
+        }
+        target_space = self.diagnostics.get("target_space")
+        if target_space is not None:
+            metadata["target_space"] = str(target_space)
+        return metadata
 
 
 @dataclass(frozen=True)
@@ -25,10 +57,13 @@ class OptimisationConfig:
     kappa: float = 2.0
     seed: int | None = CONFIG["random_state"]
     kernel: Kernel | KernelFactory | None = None
+    surrogate_name: str | None = None
     best: float | None = None
     search_strategy: str = "random"
     lbfgs_restarts: int = 20
     local_candidates: int = 1024
+    candidate_strategy: str = "global"
+    space_partitioning_config: SpacePartitioningConfig | None = None
 
     def __post_init__(self) -> None:
         if isinstance(self.budget, bool) or not isinstance(self.budget, int) or self.budget < 0:
@@ -57,6 +92,20 @@ class OptimisationConfig:
             or self.local_candidates < 0
         ):
             raise ValueError("local_candidates must be a nonnegative integer")
+        if not isinstance(self.candidate_strategy, str) or self.candidate_strategy not in {
+            "global", "space_partitioning",
+        }:
+            raise ValueError("candidate_strategy must be 'global' or 'space_partitioning'")
+        if self.candidate_strategy == "space_partitioning" and self.acquisition != "ei":
+            raise ValueError("Space-partitioning candidate generation requires acquisition='ei'")
+        if self.surrogate_name is not None and (
+            not isinstance(self.surrogate_name, str) or not self.surrogate_name.strip()
+        ):
+            raise ValueError("surrogate_name must be a nonempty string or None")
+        if self.space_partitioning_config is not None and not isinstance(
+            self.space_partitioning_config, SpacePartitioningConfig
+        ):
+            raise TypeError("space_partitioning_config must be a SpacePartitioningConfig")
 
 
 def remaining_budget(observations: Observations, function_id: int, total_budget: int = 20) -> int:
@@ -123,6 +172,7 @@ class BayesianOptimizer:
         self._model: GaussianProcessRegressor | None = None
         self._fitted_observations: Observations | None = None
         self._fitted_config: OptimisationConfig | None = None
+        self.last_candidate: CandidateResult | None = None
 
     @property
     def remaining(self) -> int:
@@ -145,6 +195,47 @@ class BayesianOptimizer:
     def suggest(self) -> np.ndarray:
         point, _, _, _ = self.suggest_with_prediction()
         return point
+
+    def _surrogate_name(self) -> str:
+        if self.config.surrogate_name is not None:
+            return self.config.surrogate_name
+        kernel = self.config.kernel
+        if isinstance(kernel, type) and hasattr(kernel, "__name__"):
+            return str(kernel.__name__)
+        if callable(kernel):
+            return getattr(kernel, "__name__", "Configured kernel")
+        if kernel is not None:
+            kernel_name = type(kernel).__name__
+            if kernel_name.endswith("Kernel"):
+                return kernel_name[:-6]
+            return kernel_name
+        return "Default"
+
+    def suggest_with_metadata(
+        self, *, candidate_strategy: str | None = None,
+    ) -> CandidateResult:
+        """Generate a candidate and preserve its strategy and surrogate provenance."""
+        strategy = self.config.candidate_strategy if candidate_strategy is None else candidate_strategy
+        if strategy not in {"global", "space_partitioning"}:
+            raise ValueError("candidate_strategy must be 'global' or 'space_partitioning'")
+        if strategy == "space_partitioning":
+            result = self._suggest_space_partitioned()
+        else:
+            point, mean, std, score = self._suggest_global()
+            result = CandidateResult(
+                candidate=point,
+                mean=mean,
+                std=std,
+                score=score,
+                candidate_strategy="global",
+                search_strategy=self.config.search_strategy,
+                surrogate_name=self._surrogate_name(),
+                surrogate_scope="global",
+                acquisition=self.config.acquisition,
+                diagnostics={},
+            )
+        self.last_candidate = result
+        return result
 
     def predict(self, points: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """Return predictive mean, std, and configured acquisition.
@@ -174,6 +265,11 @@ class BayesianOptimizer:
 
     def suggest_with_prediction(self) -> tuple[np.ndarray, float, float, float]:
         """Return the suggested point, predictive mean, std, and configured acquisition score."""
+        result = self.suggest_with_metadata()
+        return result.candidate, result.mean, result.std, result.score
+
+    def _suggest_global(self) -> tuple[np.ndarray, float, float, float]:
+        """Run the existing global candidate pool and polishing logic."""
         pool = self._candidate_pool()
         mean, std, acquisition = self.predict(pool)
         if self.config.search_strategy == "sobol_lbfgs":
@@ -200,6 +296,12 @@ class BayesianOptimizer:
             raise ValueError("xi_values must be a nonempty sequence of finite nonnegative values")
         if isinstance(batch_size, bool) or not isinstance(batch_size, int) or batch_size < 1:
             raise ValueError("batch_size must be a positive integer")
+        if self.config.candidate_strategy == "space_partitioning":
+            suggestions = []
+            for xi in xis:
+                result = self._suggest_space_partitioned(xi=float(xi))
+                suggestions.append((result.candidate, result.mean, result.std, result.score))
+            return suggestions
         pool = self._candidate_pool()
         mean, std = np.empty(len(pool)), np.empty(len(pool))
         for start in range(0, len(pool), batch_size):
@@ -218,6 +320,97 @@ class BayesianOptimizer:
                 float(scores[selected]),
             ))
         return suggestions
+
+    def _suggest_space_partitioned(self, *, xi: float | None = None) -> CandidateResult:
+        """Generate a local candidate, then score it with the main/global surrogate."""
+        threshold = self.config.xi if xi is None else float(xi)
+        config = self.config.space_partitioning_config
+        if config is None:
+            config = SpacePartitioningConfig(
+                acquisition="ei" if self.config.acquisition == "ei" else "thompson",
+                xi=threshold,
+                seed=self.config.seed,
+                kernel=self.config.kernel,
+            )
+        else:
+            config = replace(
+                config,
+                acquisition="ei" if self.config.acquisition == "ei" else "thompson",
+                xi=threshold,
+                seed=self.config.seed,
+                kernel=self.config.kernel if config.kernel is None else config.kernel,
+            )
+        local_result = SpacePartitioningOptimizer(config).suggest(self.observations)
+        selection_mean = float(local_result.local_mean)
+        selection_std = float(local_result.local_std)
+        selection_score = float(local_result.local_score)
+
+        if local_result.target_space == "rank_gaussian":
+            active_inputs = self.observations.inputs[local_result.partition.active_indices]
+            active_outputs = self.observations.outputs[local_result.partition.active_indices]
+            original_observations = Observations(
+                active_inputs,
+                active_outputs,
+                self.observations.dimension,
+            )
+            original_gp = fit_surrogate(
+                original_observations,
+                random_state=config.seed,
+                kernel=deepcopy(local_result.local_gp.kernel_),
+                n_restarts_optimizer=CONFIG["n_restarts_optimizer"],
+            )
+        else:
+            original_gp = local_result.local_gp
+
+        export_mean, export_std = original_gp.predict(
+            local_result.candidate[None, :], return_std=True,
+        )
+        mean = float(export_mean[0])
+        std = float(export_std[0])
+        if self.config.acquisition == "ei":
+            score = float(expected_improvement(
+                np.asarray([mean]),
+                np.asarray([std]),
+                float(self.config.best if self.config.best is not None else self.observations.best_output),
+                threshold,
+            )[0])
+        else:
+            score = float(upper_confidence_bound(
+                np.asarray([mean]), np.asarray([std]),
+                float(self.config.kappa),
+            )[0])
+        diagnostics = {
+            "splits": len(local_result.partition.splits),
+            "active_points": int(len(local_result.partition.active_indices)),
+            "target_space": "original",
+            "selection_target_space": local_result.target_space,
+            "trust_lower": local_result.trust_lower.copy(),
+            "trust_upper": local_result.trust_upper.copy(),
+            "candidate_pool_total": local_result.candidate_pool_total,
+            "candidate_pool_in_region": local_result.candidate_pool_in_region,
+            "used_region_filter": local_result.used_region_filter,
+            "local_mean": mean,
+            "local_std": std,
+            "local_score": score,
+            "selection_local_mean": selection_mean,
+            "selection_local_std": selection_std,
+            "selection_local_score": selection_score,
+            "partition": local_result.partition,
+            "local_gp": original_gp,
+            "selection_local_gp": local_result.local_gp,
+        }
+        return CandidateResult(
+            candidate=local_result.candidate.copy(),
+            mean=mean,
+            std=std,
+            score=score,
+            candidate_strategy="space_partitioning",
+            search_strategy="sobol",
+            surrogate_name=self._surrogate_name(),
+            surrogate_scope="local",
+            acquisition=self.config.acquisition,
+            diagnostics=diagnostics,
+        )
 
     def _candidate_pool(self) -> np.ndarray:
         if self.remaining <= 0:

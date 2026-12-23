@@ -15,7 +15,9 @@ from bayesian_bbo.visualisation import (  # noqa: E402
     plot_gp_2d,
     plot_gp_slices,
     plot_optimum_progress,
+    plot_local_partition_diagnostics,
     plot_prediction_planes,
+    plot_space_partition,
 )
 
 
@@ -25,11 +27,56 @@ def close_figures():
     plt.close("all")
 
 
+def test_space_partition_plot_marks_leaf_trust_region_and_candidate():
+    observations = Observations(
+        np.array([[0.1, 0.2], [0.2, 0.3], [0.8, 0.7], [0.9, 0.8]]),
+        np.array([0.0, 1.0, 4.0, 5.0]),
+        2,
+    )
+    partition = Mock()
+    partition.active_indices = np.array([2, 3])
+    partition.predict_good = lambda points: points[:, 0] >= 0.7
+
+    figure, axis = plot_space_partition(
+        observations,
+        partition,
+        np.array([0.65, 0.55]),
+        np.array([0.95, 0.85]),
+        np.array([0.82, 0.75]),
+    )
+
+    assert figure is not None
+    assert axis.get_xlim() == (0.0, 1.0)
+    assert axis.get_ylim() == (0.0, 1.0)
+
+
 def progress_arrays():
     previous = np.array([[1.0, 2.0], [-3.0, -2.0]])
     expected = np.array([[1.5, 2.5], [-2.5, -2.0]])
     observed = np.array([[1.0, 3.0], [-2.5, -1.0]])
     return previous, expected, observed
+
+
+def test_optimum_progress_alpha_secondary_axis_preserves_missing_weeks():
+    actual, expected, observed = progress_arrays()
+    alphas = np.array([[np.nan, 0.1], [0.0, 0.3]])
+    figure, axes = plot_optimum_progress(
+        [2, 3], [1, 2], actual, expected, observed, alphas=alphas,
+    )
+    secondary = [axis for axis in figure.axes if axis.get_ylabel() == "EI alpha"]
+    assert len(secondary) == 2
+    for axis, values in zip(secondary, alphas):
+        np.testing.assert_equal(axis.lines[0].get_ydata(), values)
+    assert "EI alpha" in axes[0, 0].get_legend_handles_labels()[1] or (
+        "EI alpha" in [text.get_text() for text in axes[0, 0].get_legend().get_texts()]
+    )
+
+
+@pytest.mark.parametrize("alphas", [[[0.1]], [[-0.1, 0.1], [0.1, 0.2]],
+                                    [[np.inf, 0.1], [0.1, 0.2]]])
+def test_optimum_progress_rejects_invalid_alpha_arrays(alphas):
+    with pytest.raises(ValueError, match="Alpha"):
+        plot_optimum_progress([2, 3], [1, 2], *progress_arrays(), alphas=alphas)
 
 
 def test_prediction_planes_fix_other_inputs_and_share_column_scales():

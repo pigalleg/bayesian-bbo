@@ -8,6 +8,7 @@
 - [Week 5 workflow](week-5-workflow.md) records measured outcomes, notebook order, kernel/bound diagnostics, the Function 2 local GP experiment, and the verified Week 6 proposal and export safeguards.
 - [Week 6 workflow](week-6-workflow.md) records measured Week 6 outcomes, cumulative calibration, and the Weeks 1-6 per-function strategy summary.
 - [Week 7 workflow](week-7-workflow.md) records the Week 8 candidate policy, space-partitioning heuristics, F5 corner heuristic, and full-exploration alpha setting.
+- [Week 8 workflow](week-8-workflow.md) records measured Week 8 outcomes, the submitted Week 9 policy, and the current notebook configuration.
 - [All-function surrogate diagnostics](../notebooks/week_5/02_all_functions_surrogate_diagnostics.ipynb) compares five kernels across all functions using shuffled folds and pre-week rolling-origin backtests.
 - [Week 7 surrogate diagnostics](../notebooks/week_7/02_all_functions_surrogate_diagnostics.ipynb) repeats the comparison through Week 7, with a `1e-8` noise-variance lower bound and leakage-free rolling-origin cutoffs.
 - [Length-scale cap sensitivity](../notebooks/week_5/03_length_scale_sensitivity.ipynb) plots maximized log marginal likelihood against the length-scale cap for all eight functions and five kernels using observations through Week 5.

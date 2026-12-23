@@ -8,6 +8,9 @@ This document describes how data moves from the supplied arrays to the per-funct
 - The folder `data/weekly_updates/week_N/` holds the inputs evaluated in week $N$, their real outputs, and the predictions made before those evaluations.
 - Predictions in `week_N` are made in week $N-1$, using only observations with `weeks` $\le N-1$.
 - The repository uses zero-based week numbering: initial data and baseline analysis are week 0; the first evaluated submission is week 1. Notebook/data folders, documentation and aggregate `weeks` labels follow this convention. Relabelling does not change any input, measured output or prediction value.
+- Exception: the saved Week 8 F1-F3 prediction statistics were retrospectively
+  recomputed with leaf GPs after evaluation. Their training cutoff remains Week 7,
+  but they are not the original forecasts; see [Week 8 workflow](week-8-workflow.md).
 
 ## Overview
 
@@ -96,6 +99,7 @@ A JSON object with three base prediction arrays and, in newly generated files, t
 | `expected_best_outputs` | Expected best-so-far after evaluating that input. | $f^{*} + \mathrm{EI}_0(x)$, where $f^{*}$ is the best observed output available when the prediction was made (weeks $\le N-1$), and $\mathrm{EI}_0(x)$ is expected improvement with $\xi = 0$ computed from `expected_outputs` and `stds`. This equals $\mathbb{E}[\max(f(x), f^{*})]$ under a Gaussian predictive distribution. When `stds` is zero, it is $\max(f^{*}, \mu)$. |
 | `acquisition_scores` | Configured acquisition score at the selected input, returned as the fourth value from `suggest_with_prediction()`. | EI using the selection `xi` and incumbent, or UCB using the selection `kappa`. UCB scores may be negative. |
 | `acquisition_settings` | Settings defining each score. | An object per input: `{"name": "ei", "xi": ..., "best": ...}` or `{"name": "ucb", "kappa": ...}`. |
+| `candidate_metadata` | Optional per-input strategy and surrogate provenance. | Includes `candidate_strategy`, `local_partitioning`, `search_strategy`, `surrogate_name`, `surrogate_scope`, `acquisition`, and optionally `target_space`. |
 
 `expected_best_outputs` does not depend on the exploration parameter used to select the input (for example, $\xi = 0.1\,\mathrm{std}(y)$ in notebook 06). It uses $\xi = 0$ and is computed without refitting the model.
 
@@ -155,11 +159,15 @@ Pass `expected_outputs=...` and `stds=...` together to add the predicted mean an
 - Never edit `all_observations.npz` by hand; use `append_weekly_batch` or `append_observation`.
 - Save predictions before the evaluation they describe. Historical regeneration must preserve the original training cutoff and settings; never include the predicted point's outcome or later observations in that fit.
 - `save_predictions` refuses to replace an existing `inputs.json` or `predictions.json` with different values, and checks both files before writing either. Pass `overwrite=True` only to replace the current week's files on purpose. Identical files can be rewritten.
-- Historical suggestion notebooks preserve their original 2,048-candidate pool, assert that regenerated coordinates equal the existing submitted inputs, and refuse to overwrite different predictions. The latest optimum-progress notebook explicitly exports the next week's selections in its final cell.
+- Some historical suggestion notebooks preserve their original 2,048-candidate pool
+  and verify submitted inputs. The Week 7 suggestion notebook explicitly passes
+  `overwrite=True` for Week 8: do not run its export cell against historical files
+  without approval. The Week 8 suggestion notebook exports candidates in its final
+  cell and retains default overwrite protection.
 - Standard deviations must be nonnegative. Predictions and outputs must be finite.
 
 ## Known gaps
 
 - `expected_best_outputs` is stored only in `predictions.json`, not in `all_observations.npz`.
-- Saved acquisition settings describe score calculation, not the entire fitted model or search. Kernel configuration, seed, candidate count, and dependency versions are not recorded in those settings; retain the original notebook configuration when reproducing a suggestion.
+- Saved acquisition settings describe score calculation, not the entire fitted model or search. Optional candidate metadata records strategy and surrogate name, but not the complete kernel configuration, seed, candidate count, or dependency versions; retain the original notebook configuration when reproducing a suggestion.
 - [data/README.md](../data/README.md) still says "function_1 through function_9"; the dataset has functions 1 to 8.

@@ -123,6 +123,26 @@ def test_save_predictions_round_trips_acquisition_metadata(tmp_path, name):
         assert predictions["expected_best_outputs"][0] != pytest.approx(1.0 + score)
 
 
+def test_save_predictions_round_trips_candidate_metadata(tmp_path):
+    from bayesian_bbo.data import _load_predictions
+
+    metadata = {
+        "candidate_strategy": "space_partitioning",
+        "local_partitioning": True,
+        "search_strategy": "sobol",
+        "surrogate_name": "Rational Quadratic",
+        "surrogate_scope": "local",
+        "acquisition": "ei",
+        "target_space": "original",
+    }
+    paths = save_predictions(
+        [1.25], [[0.2, 0.3]], [0.5], [1.0], tmp_path,
+        candidate_metadata=[metadata],
+    )
+    predictions = _load_predictions(paths["predictions.json"])
+    assert predictions["candidate_metadata"] == [metadata]
+
+
 @pytest.mark.parametrize("scores,settings", [
     ([0.1], None),
     (None, [{"name": "ucb", "kappa": 2.0}]),
